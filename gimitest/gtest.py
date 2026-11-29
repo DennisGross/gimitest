@@ -1,9 +1,10 @@
 import gymnasium as gym
 import numpy as np
-from queue import Queue
+from collections import deque
 import importlib
 import copy
 import inspect
+import types
 
 class GTest:
 
@@ -95,37 +96,72 @@ class GTest:
         module = importlib.import_module(module_name)
         return getattr(module, attribute_name)
 
-    def __set_breadth_first_attribute(self, root_obj, attribute_name, n_value):
-        """Sets the value of attribute attribute_name of the object using breadth-first search.
-        
+    # Objects whose attributes are not searched
+    _SEARCH_LEAF_TYPES = (type, types.ModuleType, str, bytes, bytearray, int, float, complex,
+                          list, tuple, dict, set, frozenset, np.ndarray, np.generic)
+
+    @staticmethod
+    def __find_attribute_owner(root_obj, attribute_name, max_depth=10):
+        """Finds the object that defines attribute attribute_name using breadth-first search.
+
+        The search follows the objects stored in instance attributes (e.g. a wrapper's `env`,
+        PettingZoo's `aec_env`, Box2D's `world`) and, for objects without instance attributes
+        (C extensions like MuJoCo's `model.opt`, classes with __slots__), their public data
+        attributes. Every object is visited at most once, and the search goes at most max_depth
+        data attributes deep (they can create a new object on every access), so it always
+        terminates. An object only counts if it defines the attribute itself (instance attribute,
+        class attribute or property). Objects that merely forward it via __getattr__, like
+        PettingZoo wrappers, are searched through: setting the attribute on such a wrapper would
+        create a new attribute on the wrapper and leave the environment unchanged.
+
         Args:
-            root_obj (object): The root object whose attribute needs to be modified.
-            attribute_name (str): The name of the attribute to modify.
-            n_value (object): The new value to set.
+            root_obj (object): The object to start the search from.
+            attribute_name (str): The name of the attribute to find.
+            max_depth (int): How many data attributes deep the search goes.
 
         Returns:
-            bool: True if the attribute was successfully modified, otherwise False.
+            object: The first object found that defines the attribute, otherwise None.
         """
-        
-        q = Queue()
-        q.put(root_obj)
-        
-        while not q.empty():
-            obj = q.get()
-            
-            if hasattr(obj, attribute_name):
-                setattr(obj, attribute_name, n_value)
-                return True
-            
-            for attr in dir(obj):
+        queue = deque([(root_obj, 0)])  # (object, number of data attributes on its path)
+        visited = {id(root_obj): root_obj}  # Keeps the objects alive, so that their ids stay unique
+        while queue:
+            obj, depth = queue.popleft()
+            try:
+                inspect.getattr_static(obj, attribute_name)
+                return obj
+            except AttributeError:
+                pass
+            if isinstance(obj, GTest._SEARCH_LEAF_TYPES):
+                continue
+            values, from_data_attributes = GTest.__attribute_values(obj)
+            if from_data_attributes and depth == max_depth:
+                continue
+            for child in values:
+                if id(child) not in visited:
+                    visited[id(child)] = child
+                    queue.append((child, depth + from_data_attributes))
+        return None
+
+    @staticmethod
+    def __attribute_values(obj):
+        """Returns the values of obj's instance attributes, or else of its public data attributes.
+
+        Returns:
+            tuple: The values, and whether they come from data attributes.
+        """
+        try:
+            attributes = vars(obj)
+            return [attributes[name] for name in sorted(attributes, key=str)], False  # Alphabetical, like dir()
+        except TypeError:
+            pass  # No instance attributes (C extension or __slots__)
+        values = []
+        for name in dir(type(obj)):
+            if not name.startswith("_") and inspect.isdatadescriptor(inspect.getattr_static(type(obj), name, None)):
                 try:
-                    nested_attr = getattr(obj, attr)
-                    if isinstance(nested_attr, object) and not isinstance(nested_attr, (str, int, float, bytes)):
-                        q.put(nested_attr)
-                except:
+                    values.append(getattr(obj, name))
+                except Exception:
                     pass
-        
-        return False
+        return values, True
 
     def set_attribute(self, env, attribute_name, n_value):
         """Sets the value of attribute attribute_name of the environment.
@@ -139,45 +175,12 @@ class GTest:
             None: Modifies the attribute of the environment in place.
         
         Raises:
-            ValueError: If attribute name does not exist in the environment.
+            AttributeError: If attribute name does not exist in the environment.
         """
-        
-        is_attr_set = self.__set_breadth_first_attribute(env, attribute_name, n_value)
-        
-        if not is_attr_set:
+        owner = self.__find_attribute_owner(env, attribute_name)
+        if owner is None:
             raise AttributeError(f"Attribute {attribute_name} does not exist in environment.")
-
-    def __get_breadth_first_attribute(self, root_obj, attribute_name):
-        """Fetches the value of attribute attribute_name of the object using breadth-first search.
-        
-        Args:
-            root_obj (object): The root object whose attribute value needs to be fetched.
-            attribute_name (str): The name of the attribute to fetch.
-
-        Returns:
-            object: The value of the attribute if found, otherwise None.
-        """
-        
-        q = Queue()
-        q.put(root_obj)
-        
-        while not q.empty():
-            obj = q.get()
-            
-            if hasattr(obj, attribute_name):
-                return getattr(obj, attribute_name)
-            
-            for attr in dir(obj):
-                try:
-                    nested_attr = getattr(obj, attr)
-                except:
-                    #print("Error", obj, attr)
-                    continue
-                
-                if isinstance(nested_attr, object) and not isinstance(nested_attr, (str, int, float, bytes)):
-                    q.put(nested_attr)
-                    
-        return None  # Return None if attribute is not found
+        setattr(owner, attribute_name, n_value)
 
     def get_attribute(self, env, attribute_name):
         """Fetches the current attribute value of the environment.
@@ -192,11 +195,10 @@ class GTest:
         Raises:
             AttributeError: If attribute name does not exist in the environment.
         """
-        attr_value = self.__get_breadth_first_attribute(env, attribute_name)
-        if attr_value is not None:
-            return attr_value
-        else:
+        owner = self.__find_attribute_owner(env, attribute_name)
+        if owner is None:
             raise AttributeError(f"Attribute {attribute_name} does not exist in environment.")
+        return getattr(owner, attribute_name)
 
     def clean_up(self):
         self.env.reset()

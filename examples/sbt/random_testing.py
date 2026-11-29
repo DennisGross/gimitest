@@ -15,7 +15,7 @@ from common import load_ppo
 
 
 def random_testing(model: PPO, env_seed: int = 0, n: int = 1000, logpath: str = 'random_testing.txt'):
-    env: gym.Env = gym.make('LunarLander-v2')
+    env: gym.Env = gym.make('LunarLander-v3')
     gtester = InitialForceTester(env, env_seed)
     EnvDecorator.decorate(env, gtester)
 

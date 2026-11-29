@@ -21,7 +21,7 @@ class LunarLanderExecutor(Executor):
 
     def __init__(self, sim_steps, env_seed) -> None:
         super().__init__(sim_steps, env_seed)
-        self.env: gym.Env = gym.make('LunarLander-v2')
+        self.env: gym.Env = gym.make('LunarLander-v3')
         self.gtester = InitialForceTester(self.env, self.env_seed)
         EnvDecorator.decorate(self.env, self.gtester)
 

@@ -39,7 +39,7 @@ class RandomAngleTester(GTest):
 
 
 MAX_EPISODES = 3
-env = gym.make('LunarLander-v2')    # pip install gymnasium[box2d]
+env = gym.make('LunarLander-v3')    # pip install gymnasium[box2d]
 
 m_gtest = RandomAngleTester(env)
 
@@ -52,7 +52,7 @@ rewards = []
 
 for episode_idx in range(MAX_EPISODES):
     gravity = random.uniform(-10.0, -5.0)
-    env = gym.make("LunarLander-v2",continuous = False, gravity = gravity, enable_wind = False, wind_power = 15.0, turbulence_power = 1.5)
+    env = gym.make("LunarLander-v3",continuous = False, gravity = gravity, enable_wind = False, wind_power = 15.0, turbulence_power = 1.5)
     EnvDecorator.decorate(env, m_gtest)
     state, info = env.reset()
     m_gtest.episode_data["gravity"] = gravity

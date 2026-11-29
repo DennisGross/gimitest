@@ -31,7 +31,7 @@ def evolutionary_search(
     logger = Logger(logpath, columns=['input', 'reward', 'oracle', 'episode_length'])
     logger.write_columns()
 
-    env: gym.Env = gym.make('LunarLander-v2')
+    env: gym.Env = gym.make('LunarLander-v3')
     gtester = InitialForceTester(env, env_seed)
     EnvDecorator.decorate(env, gtester)
 

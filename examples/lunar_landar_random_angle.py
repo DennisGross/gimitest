@@ -39,7 +39,7 @@ class RandomAngleTester(GTest):
 
 
 MAX_EPISODES = 2
-env = gym.make('LunarLander-v2')    # pip install gymnasium[box2d]
+env = gym.make('LunarLander-v3')    # pip install gymnasium[box2d]
 
 m_gtest = RandomAngleTester(env)
 EnvDecorator.decorate(env, m_gtest)

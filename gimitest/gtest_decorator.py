@@ -28,7 +28,7 @@ class GTestDecorator:
             glogger.step_storage(current_episode, current_step, original_state,  action_args, original_next_state, original_reward, original_terminated, original_truncated, original_info, gtest.step_data, agent_selection)
             # Increment the step
             gtest.step_increment()
-            if original_terminated or original_truncated:
+            if _episode_over(original_terminated, original_truncated):
                 # Store the episode
                 glogger.own_episode_storage(current_episode, gtest.episode_data, agent_selection)
                 glogger.episode_storage(current_episode, gtest.episode_data, agent_selection)
@@ -48,4 +48,19 @@ class GTestDecorator:
             # Increment the episode
             gtest.episode_increment()
         return wrapper
-    
+
+
+def _episode_over(terminated, truncated):
+    """Returns True when the episode is over.
+
+    With one flag per agent (PettingZoo parallel environments: dicts) or per environment (batched
+    vector environments: arrays), the episode is over when all agents or environments are done.
+    """
+    if isinstance(terminated, dict):
+        return bool(terminated) and all(
+            done or (truncated.get(agent, False) if isinstance(truncated, dict) else truncated)
+            for agent, done in terminated.items())
+    try:
+        return bool(terminated or truncated)
+    except ValueError:  # Arrays
+        return all(done or cut for done, cut in zip(terminated, truncated))
